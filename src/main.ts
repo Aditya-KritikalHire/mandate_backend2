@@ -1,10 +1,23 @@
-import 'dotenv/config';
+import { config as loadEnv } from 'dotenv';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+
+const rootEnvPath = join(process.cwd(), '.env');
+const nestedEnvPath = join(process.cwd(), 'mandate_backend', '.env');
+const moduleEnvPath = join(__dirname, '..', '.env');
+if (existsSync(rootEnvPath)) {
+  loadEnv({ path: rootEnvPath });
+} else if (existsSync(nestedEnvPath)) {
+  loadEnv({ path: nestedEnvPath });
+} else if (existsSync(moduleEnvPath)) {
+  loadEnv({ path: moduleEnvPath });
+} else {
+  loadEnv();
+}
 
 const uploadsDir = join(process.cwd(), 'uploads');
 if (!existsSync(uploadsDir)) {

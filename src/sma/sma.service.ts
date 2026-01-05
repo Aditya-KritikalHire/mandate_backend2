@@ -24,6 +24,7 @@ export class SmaService {
           $or: [
             { assignedSma: assignedEmail },
             { assignedSme: assignedEmail },
+            { assignedSmas: assignedEmail },
           ],
         }
       : {};
@@ -72,6 +73,7 @@ export class SmaService {
       filter.$or = [
         { assignedSma: assignedEmail },
         { assignedSme: assignedEmail },
+        { assignedSmas: assignedEmail },
       ];
     }
     const updated = await this.mandateModel
@@ -125,7 +127,11 @@ export class SmaService {
   }
 
   private isAssignedTo(mandate: MandateDocument, email: string): boolean {
-    return mandate.assignedSma === email || mandate.assignedSme === email;
+    return (
+      mandate.assignedSma === email ||
+      mandate.assignedSme === email ||
+      mandate.assignedSmas?.includes(email) === true
+    );
   }
 
   private transform(entity: MandateDocument | Mandate): Mandate {

@@ -88,6 +88,11 @@ export class CreateMandateDto {
   assignedSma?: string;
 
   @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  assignedSmas?: string[];
+
+  @IsOptional()
   @IsString()
   assignedLegal?: string;
 

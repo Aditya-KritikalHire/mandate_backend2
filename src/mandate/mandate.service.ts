@@ -328,24 +328,41 @@ Output a concise summary starting with "AI Accuracy Rating: <High/Medium/Low>". 
   async assignReviewers(
     id: string,
     emails: {
-      sma: string;
+      sma?: string;
+      smas?: string[];
       legal: string;
     },
   ): Promise<Mandate> {
-    const smaEmail = emails.sma?.trim();
     const legalEmail = emails.legal?.trim();
-    if (!smaEmail || !legalEmail) {
-      throw new BadRequestException('SMA and legal email are required');
+    const rawSmas = [
+      ...(emails.smas ?? []),
+      ...(emails.sma ? [emails.sma] : []),
+    ];
+    const smaEmails = Array.from(
+      new Set(
+        rawSmas
+          .map((value) => value?.trim())
+          .filter((value): value is string => Boolean(value)),
+      ),
+    );
+    if (!smaEmails.length || !legalEmail) {
+      throw new BadRequestException(
+        'At least one SMA and a legal email are required',
+      );
     }
 
-    const [smaUser, legalUser] = await Promise.all([
-      this.usersService.findByEmail(smaEmail),
+    const [smaUsers, legalUser] = await Promise.all([
+      Promise.all(smaEmails.map((email) => this.usersService.findByEmail(email))),
       this.usersService.findByEmail(legalEmail),
     ]);
 
-    if (!smaUser || smaUser.role !== Role.SMA) {
+    const invalidSmas = smaEmails.filter((_email, index) => {
+      const user = smaUsers[index];
+      return !user || user.role !== Role.SMA;
+    });
+    if (invalidSmas.length) {
       throw new BadRequestException(
-        'Selected SMA reviewer is not registered or has the wrong role',
+        `Invalid SMA reviewer(s): ${invalidSmas.join(', ')}`,
       );
     }
 
@@ -355,9 +372,11 @@ Output a concise summary starting with "AI Accuracy Rating: <High/Medium/Low>". 
       );
     }
 
+    const [primarySma] = smaEmails;
     const update: UpdateQuery<MandateDocument> = {
-      assignedSme: smaEmail,
-      assignedSma: smaEmail,
+      assignedSme: primarySma,
+      assignedSma: primarySma,
+      assignedSmas: smaEmails,
       assignedLegal: legalEmail,
       $unset: { legalNotificationSentAt: '' },
     };
@@ -370,13 +389,16 @@ Output a concise summary starting with "AI Accuracy Rating: <High/Medium/Low>". 
     }
     const transformed = this.toMandate(mandate);
     try {
-      await this.emailService.sendAssignmentNotification({
-        to: smaEmail,
-        mandateId: transformed.id,
-        subject: `Mandate assigned for review`,
-        summary: `Mandate "${transformed.subject ?? transformed.id}" has landed in your SMA queue.`,
-        ctaLabel: 'Open SMA workspace',
-      });
+      const notifications = smaEmails.map((email) =>
+        this.emailService.sendAssignmentNotification({
+          to: email,
+          mandateId: transformed.id,
+          subject: `Mandate assigned for review`,
+          summary: `Mandate "${transformed.subject ?? transformed.id}" has landed in your SMA queue.`,
+          ctaLabel: 'Open SMA workspace',
+        }),
+      );
+      await Promise.allSettled(notifications);
     } catch (error) {
       console.error('Failed to send assignment email to SMA', error);
     }

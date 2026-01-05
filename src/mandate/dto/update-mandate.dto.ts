@@ -84,6 +84,11 @@ export class UpdateMandateDto {
   assignedSma?: string;
 
   @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  assignedSmas?: string[];
+
+  @IsOptional()
   @IsString()
   assignedLegal?: string;
 

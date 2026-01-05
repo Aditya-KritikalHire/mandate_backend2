@@ -18,6 +18,7 @@ const mandateDefinition: SchemaDefinition<MandateDocument> = {
   controlIds: { type: [String], default: () => [] as string[] },
   assignedSme: { type: String },
   assignedSma: { type: String },
+  assignedSmas: { type: [String], default: () => [] as string[] },
   assignedLegal: { type: String },
   legalNotificationSentAt: { type: Date },
   assignedCompliance: { type: String },

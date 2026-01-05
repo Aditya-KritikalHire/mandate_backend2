@@ -14,6 +14,7 @@ export interface Mandate {
   controlIds: string[];
   assignedSme?: string;
   assignedSma?: string;
+  assignedSmas?: string[];
   assignedLegal?: string;
   legalNotificationSentAt?: string;
   assignedCompliance?: string;

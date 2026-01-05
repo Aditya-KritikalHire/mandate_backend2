@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Req,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -15,6 +16,7 @@ import FormData from 'form-data';
 import { diskStorage } from 'multer';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import type { Request } from 'express';
 import { CreateMandateDto } from './dto/create-mandate.dto';
 import { UpdateMandateDto } from './dto/update-mandate.dto';
 import { MandateService } from './mandate.service';
@@ -31,6 +33,17 @@ const mandateStorage = diskStorage({
   },
 });
 
+const buildPublicUrl = (req: Request, path: string) => {
+  const host = req.get('host');
+  if (!host) return path;
+  const protocol =
+    (req.headers['x-forwarded-proto'] as string | undefined)
+      ?.split(',')[0]
+      ?.trim() || req.protocol;
+  const base = `${protocol}://${host}`;
+  return path.startsWith('/') ? `${base}${path}` : `${base}/${path}`;
+};
+
 @Controller('mandates')
 export class MandateController {
   constructor(private readonly mandateService: MandateService) {}
@@ -45,15 +58,20 @@ export class MandateController {
 
   @Post('upload')
   @UseInterceptors(FileInterceptor('file', { storage: mandateStorage }))
-  async uploadMandate(@UploadedFile() file: Express.Multer.File) {
+  async uploadMandate(
+    @UploadedFile() file: Express.Multer.File,
+    @Req() req: Request,
+  ) {
     if (!file) {
       throw new BadRequestException('PDF file is required');
     }
     console.log(
       `[Mandate Upload] Stored ${file.originalname} as ${file.filename} (${file.size} bytes)`,
     );
+    const documentUrl = `/uploads/${file.filename}`;
     return {
-      documentUrl: `/uploads/${file.filename}`,
+      documentUrl,
+      viewUrl: buildPublicUrl(req, documentUrl),
       filename: file.originalname ?? file.filename,
     };
   }
@@ -110,7 +128,7 @@ export class MandateController {
   @Post(':id/assign')
   async assignMandate(
     @Param('id') id: string,
-    @Body() body: { sma: string; legal: string },
+    @Body() body: { sma?: string; smas?: string[]; legal: string },
   ) {
     return this.mandateService.assignReviewers(id, body);
   }
