@@ -11,6 +11,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import axios from 'axios';
 import FormData from 'form-data';
 import { diskStorage } from 'multer';
@@ -44,11 +45,13 @@ const buildPublicUrl = (req: Request, path: string) => {
   return path.startsWith('/') ? `${base}${path}` : `${base}/${path}`;
 };
 
+@ApiTags('mandates')
 @Controller('mandates')
 export class MandateController {
   constructor(private readonly mandateService: MandateService) {}
 
   @Post()
+  @ApiBody({ type: CreateMandateDto })
   async createMandate(
     @Body() createMandateDto: CreateMandateDto,
   ): Promise<Mandate> {
@@ -57,6 +60,16 @@ export class MandateController {
   }
 
   @Post('upload')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', format: 'binary' },
+      },
+      required: ['file'],
+    },
+  })
   @UseInterceptors(FileInterceptor('file', { storage: mandateStorage }))
   async uploadMandate(
     @UploadedFile() file: Express.Multer.File,
@@ -77,6 +90,16 @@ export class MandateController {
   }
 
   @Post('extract')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', format: 'binary' },
+      },
+      required: ['file'],
+    },
+  })
   @UseInterceptors(FileInterceptor('file'))
   async extractMandate(@UploadedFile() file: Express.Multer.File) {
     if (!file) {
@@ -117,6 +140,11 @@ export class MandateController {
     return this.mandateService.findControls();
   }
 
+  @Get('controls/:id/audit')
+  async getControlAudit(@Param('id') id: string) {
+    return this.mandateService.getControlAuditHistory(id);
+  }
+
   @Post(':id/workflow/:step')
   async runWorkflow(
     @Param('id') id: string,
@@ -126,14 +154,67 @@ export class MandateController {
   }
 
   @Post(':id/assign')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        sma: { type: 'string', example: 'sma@example.com' },
+        smas: { type: 'array', items: { type: 'string' } },
+        legal: { type: 'string', example: 'legal@example.com' },
+        smaDueDate: { type: 'string', example: '2026-01-20' },
+        legalDueDate: { type: 'string', example: '2026-01-25' },
+      },
+      required: ['legal'],
+    },
+  })
   async assignMandate(
     @Param('id') id: string,
-    @Body() body: { sma?: string; smas?: string[]; legal: string },
+    @Body()
+    body: {
+      sma?: string;
+      smas?: string[];
+      legal: string;
+      smaDueDate?: string;
+      legalDueDate?: string;
+    },
   ) {
     return this.mandateService.assignReviewers(id, body);
   }
 
+  @Post(':id/notify/sma')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        smaDueDate: { type: 'string', example: '2026-01-20' },
+      },
+    },
+  })
+  async notifySma(
+    @Param('id') id: string,
+    @Body() body?: { smaDueDate?: string },
+  ) {
+    return this.mandateService.notifySmaReviewers(id, body);
+  }
+
+  @Post(':id/notify/legal')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        legalDueDate: { type: 'string', example: '2026-01-25' },
+      },
+    },
+  })
+  async notifyLegal(
+    @Param('id') id: string,
+    @Body() body?: { legalDueDate?: string },
+  ) {
+    return this.mandateService.notifyLegalReviewer(id, body);
+  }
+
   @Patch(':id')
+  @ApiBody({ type: UpdateMandateDto })
   async updateMandate(
     @Param('id') id: string,
     @Body() updateMandateDto: UpdateMandateDto,

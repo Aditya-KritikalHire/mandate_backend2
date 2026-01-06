@@ -18,8 +18,21 @@ const mandateDefinition: SchemaDefinition<MandateDocument> = {
   controlIds: { type: [String], default: () => [] as string[] },
   assignedSme: { type: String },
   assignedSma: { type: String },
-  assignedSmas: { type: [String], default: () => [] as string[] },
+  assignedSmas: {
+    type: [
+      {
+        email: { type: String, required: true },
+        status: { type: String, default: 'Pending' },
+        smaDueDate: { type: String },
+      },
+    ],
+    default: () => [] as Array<{ email: string; status: string }>,
+  },
   assignedLegal: { type: String },
+  smaDueDate: { type: String },
+  legalDueDate: { type: String },
+  smaReminderHoursSent: { type: [Number], default: () => [] as number[] },
+  legalReminderHoursSent: { type: [Number], default: () => [] as number[] },
   legalNotificationSentAt: { type: Date },
   assignedCompliance: { type: String },
   mandateStatus: { type: String, default: 'Pending Review' },

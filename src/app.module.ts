@@ -11,7 +11,6 @@ import { MandateModule } from './mandate/mandate.module';
 import { SmaModule } from './sma/sma.module';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
-import { AiControlModule } from './ai-control/ai-control.module';
 
 import { VerificationCode } from './auth/verification-code.entity';
 
@@ -73,7 +72,6 @@ import { VerificationCode } from './auth/verification-code.entity';
     AuthModule,
     MandateModule,
     SmaModule,
-    AiControlModule,
   ],
   controllers: [AppController],
   providers: [AppService],

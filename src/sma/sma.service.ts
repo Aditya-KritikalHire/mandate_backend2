@@ -24,7 +24,7 @@ export class SmaService {
           $or: [
             { assignedSma: assignedEmail },
             { assignedSme: assignedEmail },
-            { assignedSmas: assignedEmail },
+            { 'assignedSmas.email': assignedEmail },
           ],
         }
       : {};
@@ -73,26 +73,103 @@ export class SmaService {
       filter.$or = [
         { assignedSma: assignedEmail },
         { assignedSme: assignedEmail },
+        { 'assignedSmas.email': assignedEmail },
         { assignedSmas: assignedEmail },
       ];
     }
-    const updated = await this.mandateModel
-      .findOneAndUpdate(
-        filter,
-        {
-          ...changes,
-          smaNotes: dto.comment,
-        },
-        { new: true },
-      )
-      .exec();
 
-    if (!updated) {
+    const current = await this.mandateModel.findOne(filter).exec();
+    if (!current) {
       if (assignedEmail) {
         throw new ForbiddenException(
           'You are not assigned to this mandate or it does not exist.',
         );
       }
+      throw new NotFoundException(`Mandate ${id} not found`);
+    }
+
+    const perSmaStatus = changes.smaApprovalStatus;
+    const hasAssignedSmas =
+      Array.isArray(current.assignedSmas) && current.assignedSmas.length > 0;
+    const hasAssignedEntry =
+      assignedEmail &&
+      current.assignedSmas?.some((entry: any) =>
+        typeof entry === 'string' ? entry === assignedEmail : entry.email === assignedEmail,
+      );
+
+    let updated: MandateDocument = current;
+    if (assignedEmail && hasAssignedSmas && hasAssignedEntry) {
+      const hasLegacyEntries = current.assignedSmas?.some(
+        (entry: any) => typeof entry === 'string',
+      );
+
+      if (hasLegacyEntries) {
+        const normalized = (current.assignedSmas ?? []).map((entry: any) => {
+          const email = typeof entry === 'string' ? entry : entry.email;
+          const status =
+            typeof entry === 'string' ? 'Pending' : entry.status ?? 'Pending';
+          return {
+            email,
+            status: email === assignedEmail ? perSmaStatus : status,
+          };
+        });
+        const next = await this.mandateModel
+          .findByIdAndUpdate(
+            id,
+            { assignedSmas: normalized, smaNotes: dto.comment },
+            { new: true },
+          )
+          .exec();
+        if (next) {
+          updated = next;
+        }
+      } else {
+        const next = await this.mandateModel
+          .findOneAndUpdate(
+            { _id: id, 'assignedSmas.email': assignedEmail },
+            {
+              $set: {
+                'assignedSmas.$.status': perSmaStatus,
+                smaNotes: dto.comment,
+              },
+            },
+            { new: true },
+          )
+          .exec();
+        if (next) {
+          updated = next;
+        }
+      }
+
+      const statuses =
+        updated.assignedSmas?.map((entry: any) =>
+          typeof entry === 'string' ? 'Pending' : entry.status,
+        ) ?? [];
+      const aggregate = this.aggregateSmaStatus(statuses);
+      const aggregateUpdated = await this.mandateModel
+        .findByIdAndUpdate(id, aggregate, { new: true })
+        .exec();
+      if (aggregateUpdated) {
+        updated = aggregateUpdated;
+      }
+    } else {
+      const next = await this.mandateModel
+        .findOneAndUpdate(
+          filter,
+          {
+            ...changes,
+            smaNotes: dto.comment,
+          },
+          { new: true },
+        )
+        .exec();
+      if (!next) {
+        throw new NotFoundException(`Mandate ${id} not found`);
+      }
+      updated = next;
+    }
+
+    if (!updated) {
       throw new NotFoundException(`Mandate ${id} not found`);
     }
 
@@ -105,8 +182,13 @@ export class SmaService {
           to: finalMandate.assignedLegal!,
           mandateId: this.transform(finalMandate).id,
           subject: 'Mandate ready for legal review',
-          summary: `Mandate "${finalMandate.subject ?? finalMandate.id}" is ready for legal review.`,
-          ctaLabel: 'Open SMA workspace',
+          summary: `Mandate "${finalMandate.subject ?? finalMandate.id}" is ready for legal review.${
+            finalMandate.legalDueDate
+              ? ` Due date: ${finalMandate.legalDueDate}.`
+              : ''
+          }`,
+          ctaLabel: 'Open legal workspace',
+          ctaPath: '/legal',
         });
         const updatedLegal = await this.mandateModel
           .findByIdAndUpdate(
@@ -130,8 +212,24 @@ export class SmaService {
     return (
       mandate.assignedSma === email ||
       mandate.assignedSme === email ||
-      mandate.assignedSmas?.includes(email) === true
+      mandate.assignedSmas?.some((entry: any) =>
+        typeof entry === 'string' ? entry === email : entry.email === email,
+      ) === true
     );
+  }
+
+  private aggregateSmaStatus(statuses: string[]) {
+    const normalized = statuses.filter(Boolean);
+    if (!normalized.length) {
+      return { mandateStatus: 'Pending Review', smaApprovalStatus: 'Pending' };
+    }
+    if (normalized.every((status) => status === 'Approved')) {
+      return { mandateStatus: 'Verified', smaApprovalStatus: 'Approved' };
+    }
+    if (normalized.some((status) => status === 'Rejected')) {
+      return { mandateStatus: 'Pending Review', smaApprovalStatus: 'Rejected' };
+    }
+    return { mandateStatus: 'Under Implementation', smaApprovalStatus: 'Pending' };
   }
 
   private transform(entity: MandateDocument | Mandate): Mandate {

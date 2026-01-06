@@ -9,10 +9,11 @@ export class EmailService {
   private readonly sourceEmail?: string;
   private readonly frontendUrl: string;
   private readonly sesEnabled: boolean;
+  private readonly sesMissing: string[];
 
   constructor(private readonly config: ConfigService) {
     this.frontendUrl = (
-      this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3000'
+      this.config.get<string>('FRONTEND_URL') ?? 'http://192.168.1.13:3000'
     ).replace(/\/$/, '');
     this.sourceEmail =
       this.config.get<string>('SES_SOURCE_EMAIL') ??
@@ -30,6 +31,14 @@ export class EmailService {
       this.config.get<string>('AWS_SES_SECRET_ACCESS_KEY') ??
       this.config.get<string>('SES_SECRET_ACCESS_KEY');
 
+    const missing: string[] = [];
+    if (!region) missing.push('AWS_REGION/AWS_SES_REGION');
+    if (!accessKey) missing.push('AWS_ACCESS_KEY_ID/AWS_SES_ACCESS_KEY_ID');
+    if (!secretKey)
+      missing.push('AWS_SECRET_ACCESS_KEY/AWS_SES_SECRET_ACCESS_KEY');
+    if (!this.sourceEmail)
+      missing.push('SES_SOURCE_EMAIL/SES_FROM_ADDRESS/AWS_SES_SOURCE_EMAIL');
+    this.sesMissing = missing;
     this.sesEnabled = Boolean(
       region && accessKey && secretKey && this.sourceEmail,
     );
@@ -43,8 +52,11 @@ export class EmailService {
         },
       });
     } else {
+      const detail = this.sesMissing.length
+        ? `Missing: ${this.sesMissing.join(', ')}. `
+        : '';
       this.logger.warn(
-        'AWS SES is not configured. Assignment notifications will be logged instead of sent.',
+        `${detail}AWS SES is not configured. Assignment notifications will be logged instead of sent.`,
       );
     }
   }
@@ -55,13 +67,23 @@ export class EmailService {
     subject?: string;
     summary?: string;
     ctaLabel?: string;
+    ctaPath?: string;
+    ctaUrl?: string;
   }) {
     const subject = options.subject ?? 'New mandate assigned to you';
     const summary =
       options.summary ??
       `Mandate ${options.mandateId} has been routed to your SMA review queue.`;
     const ctaLabel = options.ctaLabel ?? 'Open SMA workspace';
-    const ctaUrl = `${this.frontendUrl}/sma`;
+    const ctaUrl =
+      options.ctaUrl ??
+      (options.ctaPath
+        ? `${this.frontendUrl}${
+            options.ctaPath.startsWith('/')
+              ? options.ctaPath
+              : `/${options.ctaPath}`
+          }`
+        : `${this.frontendUrl}/sma`);
     const htmlBody = `
       <div style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif; color:#111827;">
         <p>${summary}</p>
@@ -148,9 +170,13 @@ export class EmailService {
         `[Email Service] ${params.logContext} sent to ${params.to}`,
       );
     } catch (error) {
+      const errorDetails =
+        error instanceof Error
+          ? error.stack ?? error.message
+          : String(error);
       this.logger.error(
         `Failed to deliver email to ${params.to}`,
-        error as Error,
+        errorDetails,
       );
       throw error;
     }
@@ -158,5 +184,9 @@ export class EmailService {
 
   getFrontendUrl() {
     return this.frontendUrl;
+  }
+
+  getDeliveryMode() {
+    return this.sesEnabled ? 'ses' : 'mock';
   }
 }

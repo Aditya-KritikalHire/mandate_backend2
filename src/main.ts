@@ -2,6 +2,7 @@ import { config as loadEnv } from 'dotenv';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,6 +27,18 @@ if (!existsSync(uploadsDir)) {
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  if (process.env.SWAGGER_DISABLED !== 'true') {
+    const config = new DocumentBuilder()
+      .setTitle('Mandate API')
+      .setDescription('Mandate backend endpoints')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('docs', app, document);
+  }
+
   app.useStaticAssets(uploadsDir, { prefix: '/uploads' });
   app.enableCors({
     origin:

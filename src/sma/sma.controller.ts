@@ -7,10 +7,13 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiBody, ApiTags } from '@nestjs/swagger';
 import { SmaService } from './sma.service';
 import { SmaDecisionDto } from './dto/sma-decision.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
+@ApiTags('sma')
+@ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('sma')
 export class SmaController {
@@ -27,6 +30,7 @@ export class SmaController {
   }
 
   @Patch('mandates/:id/decision')
+  @ApiBody({ type: SmaDecisionDto })
   async decideMandate(
     @Req() req: any,
     @Param('id') id: string,

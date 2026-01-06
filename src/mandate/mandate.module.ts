@@ -6,6 +6,7 @@ import { MandateSchema } from './schemas/mandate.schema';
 import { ControlSchema } from './schemas/control.schema';
 import { EmailModule } from '../email/email.module';
 import { UsersModule } from '../users/users.module';
+import { DueDateAlertService } from './due-date-alert.service';
 
 @Module({
   imports: [
@@ -17,6 +18,6 @@ import { UsersModule } from '../users/users.module';
     UsersModule,
   ],
   controllers: [MandateController],
-  providers: [MandateService],
+  providers: [MandateService, DueDateAlertService],
 })
 export class MandateModule {}

@@ -14,8 +14,12 @@ export interface Mandate {
   controlIds: string[];
   assignedSme?: string;
   assignedSma?: string;
-  assignedSmas?: string[];
+  assignedSmas?: Array<{ email: string; status?: string; smaDueDate?: string }>;
   assignedLegal?: string;
+  smaDueDate?: string;
+  legalDueDate?: string;
+  smaReminderHoursSent?: number[];
+  legalReminderHoursSent?: number[];
   legalNotificationSentAt?: string;
   assignedCompliance?: string;
   mandateStatus?: string;
