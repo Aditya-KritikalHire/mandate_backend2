@@ -11,6 +11,7 @@ import { MandateModule } from './mandate/mandate.module';
 import { SmaModule } from './sma/sma.module';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
+import { AiModule } from './ai/ai.module';
 
 import { VerificationCode } from './auth/verification-code.entity';
 
@@ -35,7 +36,7 @@ import { VerificationCode } from './auth/verification-code.entity';
         dbName: configService.get<string>('MONGO_DB_NAME'),
       }),
     }),
-
+ 
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -72,6 +73,7 @@ import { VerificationCode } from './auth/verification-code.entity';
     AuthModule,
     MandateModule,
     SmaModule,
+    AiModule,
   ],
   controllers: [AppController],
   providers: [AppService],

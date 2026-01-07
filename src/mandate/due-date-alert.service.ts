@@ -11,7 +11,8 @@ import { MandateDocument } from './schemas/mandate.schema';
 import { EmailService } from '../email/email.service';
 
 const HOURS_IN_MS = 60 * 60 * 1000;
-const REMINDER_THRESHOLDS = [6, 1];
+const DEFAULT_REMINDER_INTERVAL_HOURS = 6;
+const DEFAULT_REMINDER_WINDOW_HOURS = 48;
 
 @Injectable()
 export class DueDateAlertService implements OnModuleInit, OnModuleDestroy {
@@ -137,11 +138,29 @@ export class DueDateAlertService implements OnModuleInit, OnModuleDestroy {
     if (!dueDate) return null;
     const hoursLeft = (dueDate.getTime() - now.getTime()) / HOURS_IN_MS;
     if (hoursLeft <= 0) return null;
-    const pending = REMINDER_THRESHOLDS.filter(
-      (threshold) => hoursLeft <= threshold && !sent.includes(threshold),
+    const reminderInterval = this.getReminderIntervalHours();
+    const reminderWindow = this.getReminderWindowHours();
+    if (hoursLeft > reminderWindow) return null;
+    const threshold =
+      Math.ceil(hoursLeft / reminderInterval) * reminderInterval;
+    if (threshold <= 0 || sent.includes(threshold)) return null;
+    return threshold;
+  }
+
+  private getReminderIntervalHours() {
+    const intervalValue = Number(
+      this.config.get<string>('DUE_DATE_ALERT_REMINDER_INTERVAL_HOURS') ??
+        DEFAULT_REMINDER_INTERVAL_HOURS,
     );
-    if (!pending.length) return null;
-    return Math.min(...pending);
+    return Math.max(1, intervalValue);
+  }
+
+  private getReminderWindowHours() {
+    const windowValue = Number(
+      this.config.get<string>('DUE_DATE_ALERT_WINDOW_HOURS') ??
+        DEFAULT_REMINDER_WINDOW_HOURS,
+    );
+    return Math.max(1, windowValue);
   }
 
   private parseDueDate(value: string): Date | null {
@@ -183,15 +202,17 @@ export class DueDateAlertService implements OnModuleInit, OnModuleDestroy {
 
     const dueDateLabel = mandate.smaDueDate ?? 'soon';
     const subject = `Mandate due in ${threshold} hours`;
-    const summary = `Mandate "${mandate.subject ?? mandate._id}" is due in ${threshold} hours (due date: ${dueDateLabel}).`;
+    const summary = `Mandate "${mandate.subject ?? mandate._id}" is due in ${threshold} hours.`;
 
     const results = await Promise.allSettled(
       recipients.map((email) =>
-        this.emailService.sendAssignmentNotification({
+        this.emailService.sendDueDateReminder({
           to: email,
           mandateId: mandate._id.toString(),
           subject,
           summary,
+          dueDateLabel,
+          hoursRemaining: threshold,
           ctaLabel: 'Open SMA workspace',
           ctaPath: '/sma',
         }),
@@ -219,14 +240,16 @@ export class DueDateAlertService implements OnModuleInit, OnModuleDestroy {
 
     const dueDateLabel = mandate.legalDueDate ?? 'soon';
     const subject = `Mandate due in ${threshold} hours`;
-    const summary = `Mandate "${mandate.subject ?? mandate._id}" is due in ${threshold} hours (due date: ${dueDateLabel}).`;
+    const summary = `Mandate "${mandate.subject ?? mandate._id}" is due in ${threshold} hours.`;
 
     try {
-      await this.emailService.sendAssignmentNotification({
+      await this.emailService.sendDueDateReminder({
         to: legalEmail,
         mandateId: mandate._id.toString(),
         subject,
         summary,
+        dueDateLabel,
+        hoursRemaining: threshold,
         ctaLabel: 'Open legal workspace',
         ctaPath: '/legal',
       });

@@ -106,6 +106,65 @@ export class EmailService {
     });
   }
 
+  async sendDueDateReminder(options: {
+    to: string;
+    mandateId: string;
+    subject?: string;
+    summary?: string;
+    dueDateLabel?: string;
+    hoursRemaining?: number;
+    ctaLabel?: string;
+    ctaPath?: string;
+    ctaUrl?: string;
+  }) {
+    const hoursText =
+      options.hoursRemaining !== undefined
+        ? `${options.hoursRemaining} hours`
+        : 'soon';
+    const subject =
+      options.subject ?? `Mandate due in ${hoursText}`;
+    const summary =
+      options.summary ??
+      `Mandate ${options.mandateId} is due in ${hoursText}.`;
+    const dueDateLabel = options.dueDateLabel ?? 'Not provided';
+    const ctaLabel = options.ctaLabel ?? 'Open workspace';
+    const ctaUrl =
+      options.ctaUrl ??
+      (options.ctaPath
+        ? `${this.frontendUrl}${
+            options.ctaPath.startsWith('/')
+              ? options.ctaPath
+              : `/${options.ctaPath}`
+          }`
+        : `${this.frontendUrl}`);
+    const htmlBody = `
+      <div style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif; color:#111827; max-width:560px;">
+        <h2 style="margin:0 0 12px; font-size:18px;">Due date reminder</h2>
+        <p style="margin:0 0 12px;">${summary}</p>
+        <div style="background:#f9fafb; border:1px solid #e5e7eb; border-radius:8px; padding:12px; margin-bottom:16px;">
+          <p style="margin:0 0 6px;"><strong>Mandate ID:</strong> ${options.mandateId}</p>
+          <p style="margin:0 0 6px;"><strong>Hours remaining:</strong> ${hoursText}</p>
+          <p style="margin:0;"><strong>Due date:</strong> ${dueDateLabel}</p>
+        </div>
+        <a
+          href="${ctaUrl}"
+          style="display:inline-flex; padding:12px 20px; border-radius:8px; background:#111827; color:#ffffff; text-decoration:none; font-weight:600;"
+        >
+          ${ctaLabel}
+        </a>
+      </div>
+    `;
+    const textBody = `Due date reminder\n\n${summary}\nMandate ID: ${options.mandateId}\nHours remaining: ${hoursText}\nDue date: ${dueDateLabel}\n${ctaLabel}: ${ctaUrl}`;
+
+    await this.deliverEmail({
+      to: options.to,
+      subject,
+      htmlBody,
+      textBody,
+      logContext: 'Due date reminder email',
+    });
+  }
+
   async sendSignupOtpCode(options: {
     to: string;
     code: string;
